@@ -1,0 +1,13 @@
+{
+  "name": "IRON TRACKER – Krafttraining",
+  "short_name": "IRON TRACKER",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d1522",
+  "theme_color": "#101827",
+  "description": "Dein persönlicher Krafttraining-Tracker",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

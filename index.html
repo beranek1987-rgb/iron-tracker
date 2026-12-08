@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="description" content="Dein persönlicher Krafttraining-Tracker">
+<link rel="manifest" href="manifest.webmanifest">
+<title>IRON TRACKER</title>
+<style>
+:root{--bg:#0d1522;--panel:#172437;--panel2:#203149;--mint:#35d6a0;--muted:#9eafc3;--white:#f5f8fc;--red:#ff7777}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:16px system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:88px}
+header{padding:24px 18px 18px;background:linear-gradient(145deg,#17283c,#101827);border-bottom:1px solid #26384d}
+.kicker{color:var(--mint);font-size:12px;font-weight:800;letter-spacing:2px}.hero{font-size:30px;font-weight:950;line-height:1.04;margin:7px 0}.hero span{color:var(--mint)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}.stat{background:#26364b;border-radius:14px;padding:12px 10px}.stat strong{display:block;color:var(--mint);font-size:20px}.stat small{color:#bdc9d7;font-size:11px}
+main{padding:16px;max-width:760px;margin:auto}.tabs{position:fixed;z-index:5;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:#152235;border-top:1px solid #31445c;padding:8px 5px calc(8px + env(safe-area-inset-bottom))}
+.tabs button{background:none;color:var(--muted);border:0;font-size:12px;padding:7px 2px}.tabs button.active{color:var(--mint);font-weight:800}
+h2{font-size:17px;margin:6px 0 14px}h3{font-size:14px;color:var(--muted);letter-spacing:.5px;margin:18px 0 9px}
+.card{background:var(--panel);border:1px solid #26384e;border-radius:17px;padding:15px;margin-bottom:12px}
+label{display:block;color:var(--muted);font-size:12px;margin:0 0 6px}
+input,select{width:100%;background:#0e1929;color:var(--white);border:1px solid #3a4e68;border-radius:11px;padding:13px;font-size:16px;min-width:0}
+.row{display:flex;gap:9px}.row>*{flex:1;min-width:0}
+button.primary{width:100%;background:var(--mint);color:#082019;font-weight:900;border:0;border-radius:12px;padding:14px;font-size:15px;margin-top:12px}
+button.secondary,.chip{background:var(--panel2);color:var(--white);border:1px solid #3b506b;border-radius:11px;padding:10px 12px}
+button.danger{background:#452a36;color:#ffd9df;border:1px solid #714151;border-radius:10px;padding:8px 10px}
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1d2c40;border-radius:12px;padding:12px;margin:8px 0}
+.item b{display:block}.sub{color:var(--muted);font-size:12px;margin-top:3px}
+.pill{color:var(--mint);font-weight:800;white-space:nowrap}.muted{color:var(--muted)}.empty{padding:22px;text-align:center;color:var(--muted)}
+.plan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.plan{background:#1d2c40;border:1px solid #3b506b;color:white;border-radius:13px;padding:13px;text-align:left}.plan strong{display:block;color:var(--mint);margin-bottom:5px}
+.timer{font-size:46px;font-weight:900;text-align:center;color:var(--mint);padding:12px}
+canvas{width:100%;height:220px;background:#0e1929;border-radius:12px}
+.note{font-size:12px;color:var(--muted);line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+ <div class="kicker">DEIN TRAININGSLOGBUCH</div>
+ <div class="hero">IRON <span>TRACKER</span></div>
+ <div class="muted">Train hard. Get stronger.</div>
+ <div class="stats">
+  <div class="stat"><strong id="statSets">0</strong><small>Sätze gesamt</small></div>
+  <div class="stat"><strong id="statVolume">0</strong><small>Volumen · kg</small></div>
+  <div class="stat"><strong id="statBest">0</strong><small>Bestgewicht · kg</small></div>
+ </div>
+</header>
+<main id="app"></main>
+<nav class="tabs">
+ <button data-tab="train" class="active">＋<br>Training</button>
+ <button data-tab="plans">▦<br>Pläne</button>
+ <button data-tab="history">◷<br>Historie</button>
+ <button data-tab="stats">↗<br>Auswertung</button>
+</nav>
+<script>
+const KEY='iron-tracker-data-v1';
+let data=JSON.parse(localStorage.getItem(KEY)||'{"sets":[],"sessions":[]}');
+let tab='train', timerInterval=null, timerLeft=90;
+const $=s=>document.querySelector(s);
+const exercises=['Bankdrücken','Schrägbankdrücken','Kniebeugen','Kreuzheben','Schulterdrücken','Latzug','Rudern','Beinpresse','Beinbeuger','Bizepscurls','Trizepsdrücken','Wadenheben'];
+const plans={
+ 'Push':['Bankdrücken','Schrägbankdrücken','Schulterdrücken','Trizepsdrücken'],
+ 'Pull':['Latzug','Rudern','Bizepscurls'],
+ 'Beine':['Kniebeugen','Beinpresse','Beinbeuger','Wadenheben'],
+ 'Ganzkörper':['Kniebeugen','Bankdrücken','Latzug','Schulterdrücken']
+};
+function save(){localStorage.setItem(KEY,JSON.stringify(data));headerStats()}
+function fmt(n){return Number(n||0).toLocaleString('de-DE',{maximumFractionDigits:1})}
+function date(t){return new Date(t).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}
+function headerStats(){
+ $('#statSets').textContent=data.sets.length;
+ $('#statVolume').textContent=fmt(data.sets.reduce((s,x)=>s+x.weight*x.reps,0));
+ $('#statBest').textContent=fmt(data.sets.reduce((m,x)=>Math.max(m,x.weight),0));
+}
+function render(){
+ document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ const app=$('#app');
+ if(tab==='train') app.innerHTML=trainView();
+ if(tab==='plans') app.innerHTML=plansView();
+ if(tab==='history') app.innerHTML=historyView();
+ if(tab==='stats') app.innerHTML=statsView();
+ headerStats(); bind();
+}
+function trainView(){return `
+ <section class="card"><h2>Neuen Satz eintragen</h2>
+ <label>Übung</label><select id="exercise">${exercises.map(x=>`<option>${x}</option>`).join('')}<option>Andere …</option></select>
+ <div id="customWrap" hidden style="margin-top:9px"><label>Eigene Übung</label><input id="customExercise" placeholder="Übungsname"></div>
+ <div class="row" style="margin-top:10px"><div><label>Gewicht (kg)</label><input id="weight" type="number" min="0" step="0.5" inputmode="decimal" placeholder="80"></div><div><label>Wiederholungen</label><input id="reps" type="number" min="1" step="1" inputmode="numeric" placeholder="10"></div></div>
+ <button class="primary" id="addSet">＋ SATZ SPEICHERN</button><div class="note" id="msg" aria-live="polite"></div></section>
+ <section class="card"><h2>Pausen-Timer</h2><div class="timer" id="timerText">01:30</div><div class="row"><button class="secondary" data-seconds="60">60 Sek.</button><button class="secondary" data-seconds="90">90 Sek.</button><button class="secondary" data-seconds="120">120 Sek.</button></div><div class="row" style="margin-top:9px"><button class="secondary" id="timerStart">Start</button><button class="secondary" id="timerReset">Zurücksetzen</button></div></section>
+ <h3>LETZTE SÄTZE</h3>${data.sets.slice(-5).reverse().map(setRow).join('')||'<div class="empty">Noch keine Sätze eingetragen.</div>'}`;
+}
+function plansView(){return `<h2>Trainingspläne</h2><p class="note">Wähle einen Plan, um die Übungen als Orientierung in dein Training zu übernehmen.</p><div class="plan-grid">${Object.entries(plans).map(([name,arr])=>`<button class="plan" data-plan="${name}"><strong>${name}</strong><span class="note">${arr.join(' · ')}</span></button>`).join('')}</div><div id="planDetail"></div>`}
+function setRow(x){return `<div class="item"><div><b>${esc(x.exercise)}</b><div class="sub">${fmt(x.weight)} kg × ${x.reps} Wdh. · ${date(x.time)}</div></div><span class="pill">${fmt(x.weight*x.reps)} kg</span><button class="danger" data-delete="${x.id}" aria-label="Satz löschen">✕</button></div>`}
+function historyView(){let groups={};data.sets.slice().reverse().forEach(x=>{let k=new Date(x.time).toLocaleDateString('de-DE');(groups[k]??=[]).push(x)});return `<h2>Trainingshistorie</h2>${Object.keys(groups).map(k=>`<h3>${k}</h3>${groups[k].map(setRow).join('')}`).join('')||'<div class="empty">Deine Trainingseinträge erscheinen hier.</div>'}<button class="secondary" id="exportData" style="width:100%;margin-top:12px">Daten exportieren (JSON)</button><p class="note">Deine Einträge werden lokal in diesem Browser auf diesem Gerät gespeichert.</p>`}
+function statsView(){let total=data.sets.reduce((s,x)=>s+x.weight*x.reps,0), reps=data.sets.reduce((s,x)=>s+x.reps,0), names=[...new Set(data.sets.map(x=>x.exercise))];return `<h2>Automatische Auswertung</h2><div class="stats" style="margin:0 0 12px"><div class="stat"><strong>${data.sets.length}</strong><small>Sätze</small></div><div class="stat"><strong>${fmt(reps)}</strong><small>Wiederholungen</small></div><div class="stat"><strong>${fmt(total)}</strong><small>Volumen kg</small></div></div><section class="card"><h3>Gewichtsverlauf pro Übung</h3><label>Übung auswählen</label><select id="chartExercise">${names.map(n=>`<option>${esc(n)}</option>`).join('')}</select><canvas id="chart" width="650" height="260"></canvas><div class="note" id="chartNote"></div></section><h3>BESTGEWICHT JE ÜBUNG</h3>${names.map(n=>{let max=Math.max(...data.sets.filter(x=>x.exercise===n).map(x=>x.weight));return `<div class="item"><b>${esc(n)}</b><span class="pill">${fmt(max)} kg</span></div>`}).join('')||'<div class="empty">Noch keine Daten für Statistiken.</div>'}`}
+function bind(){
+ const ex=$('#exercise');if(ex)ex.onchange=()=>$('#customWrap').hidden=ex.value!=='Andere …';
+ const add=$('#addSet');if(add)add.onclick=()=>{let name=$('#exercise').value==='Andere …'?$('#customExercise').value.trim():$('#exercise').value,w=Number($('#weight').value),r=Number($('#reps').value);if(!name||!Number.isFinite(w)||w<=0||!Number.isInteger(r)||r<=0){$('#msg').textContent='Bitte Übung, gültiges Gewicht und Wiederholungen eingeben.';return}data.sets.push({id:Date.now()+Math.random(),exercise:name,weight:w,reps:r,time:Date.now()});save();render()};
+ document.querySelectorAll('[data-seconds]').forEach(b=>b.onclick=()=>{timerLeft=Number(b.dataset.seconds);$('#timerText').textContent=clock(timerLeft)});
+ const start=$('#timerStart');if(start)start.onclick=()=>{if(timerInterval){clearInterval(timerInterval);timerInterval=null;start.textContent='Start';return}start.textContent='Pause';timerInterval=setInterval(()=>{timerLeft--;$('#timerText').textContent=clock(timerLeft);if(timerLeft<=0){clearInterval(timerInterval);timerInterval=null;start.textContent='Start';if(navigator.vibrate)navigator.vibrate([300,150,300]);}},1000)};
+ const reset=$('#timerReset');if(reset)reset.onclick=()=>{clearInterval(timerInterval);timerInterval=null;timerLeft=90;$('#timerText').textContent='01:30';if(start)start.textContent='Start'};
+ document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{data.sets=data.sets.filter(x=>String(x.id)!==b.dataset.delete);save();render()});
+ document.querySelectorAll('[data-plan]').forEach(b=>b.onclick=()=>{let name=b.dataset.plan;$('#planDetail').innerHTML=`<section class="card"><h2>${name}-Plan</h2>${plans[name].map((x,i)=>`<div class="item"><b>${x}</b><span class="muted">3 Sätze · 8–12 Wdh.</span></div>`).join('')}<p class="note">Richtwert – passe Sätze und Wiederholungen an dein Leistungsniveau an.</p></section>`});
+ const exp=$('#exportData');if(exp)exp.onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='iron-tracker-backup.json';a.click();URL.revokeObjectURL(url)};
+ const sel=$('#chartExercise');if(sel){sel.onchange=drawChart;drawChart()}
+}
+function drawChart(){let c=$('#chart');if(!c)return;let ctx=c.getContext('2d'),arr=data.sets.filter(x=>x.exercise===$('#chartExercise').value).slice().sort((a,b)=>a.time-b.time);ctx.clearRect(0,0,c.width,c.height);ctx.strokeStyle='#42566e';ctx.fillStyle='#9eafc3';ctx.font='14px system-ui';for(let i=0;i<5;i++){let y=20+i*52;ctx.beginPath();ctx.moveTo(45,y);ctx.lineTo(630,y);ctx.stroke()}if(!arr.length){$('#chartNote').textContent='Noch keine Einträge für diese Übung.';return}let max=Math.max(...arr.map(x=>x.weight))*1.15,min=Math.min(0,...arr.map(x=>x.weight*.85));ctx.strokeStyle='#35d6a0';ctx.lineWidth=4;ctx.beginPath();arr.forEach((x,i)=>{let px=50+(arr.length===1?0:i*570/(arr.length-1)),py=220-(x.weight-min)/(max-min||1)*190;i?ctx.lineTo(px,py):ctx.moveTo(px,py)});ctx.stroke();arr.forEach((x,i)=>{let px=50+(arr.length===1?0:i*570/(arr.length-1)),py=220-(x.weight-min)/(max-min||1)*190;ctx.fillStyle='#35d6a0';ctx.beginPath();ctx.arc(px,py,5,0,Math.PI*2);ctx.fill()});$('#chartNote').textContent=`${arr.length} Einträge · zuletzt ${fmt(arr[arr.length-1].weight)} kg`;}
+function clock(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+render();
+</script>
+</body></html>
