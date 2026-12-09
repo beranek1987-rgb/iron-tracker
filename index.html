@@ -56,7 +56,7 @@ canvas{display:block;width:100%;height:220px;background:#0e1929;border-radius:12
  <button data-tab="stats">↗<br>Auswertung</button>
 </nav>
 <script>
-const KEY='iron-tracker-data-v1';
+const KEY='iron-tracker-data-v1'; // Datenformat bleibt kompatibel mit bisherigen Einträgen
 const DEFAULT_EXERCISES=['Bankdrücken','Schrägbankdrücken','Kniebeugen','Kreuzheben','Schulterdrücken','Latzug','Rudern','Beinpresse','Beinbeuger','Bizepscurls','Trizepsdrücken','Wadenheben'];
 function loadData(){
  try{
@@ -93,7 +93,7 @@ function trainView(){
  <section class="card"><div class="section-title"><h2>Neuen Satz eintragen</h2><span class="pill">Vorlage aktiv</span></div>
  <p class="note">Die letzte Eingabe wird automatisch übernommen. Gewicht und Wiederholungen kannst du direkt anpassen.</p>
  <label>Übung</label><select id="exercise">${opts}<option value="__custom__">＋ Eigene Übung anlegen …</option></select>
- <div id="customWrap" hidden style="margin-top:9px"><label>Name der neuen Übung</label><div class="row"><input id="customExercise" placeholder="z. B. Bulgarian Split Squats"><button class="secondary" id="saveExercise" type="button">Hinzufügen</button></div></div>
+ <div id="customWrap" style="margin-top:12px"><label>Eigene Übung zur Auswahl hinzufügen</label><div class="row"><input id="customExercise" placeholder="z. B. Kabelrudern"><button class="secondary" id="saveExercise" type="button">＋ Speichern</button></div><div class="note">Nach dem Speichern steht die Übung dauerhaft im Auswahlfeld.</div></div>
  <div class="row" style="margin-top:10px"><div><label>Gewicht (kg)</label><input id="weight" type="number" min="0" step="0.5" inputmode="decimal" placeholder="80" value="${last?esc(last.weight):''}"></div><div><label>Wiederholungen</label><input id="reps" type="number" min="1" step="1" inputmode="numeric" placeholder="10" value="${last?esc(last.reps):''}"></div></div>
  <button class="primary" id="addSet">＋ SATZ SPEICHERN</button><div class="note" id="msg" aria-live="polite"></div>
  ${last?`<div class="hint">Letzte Vorlage: ${esc(last.exercise)} · ${fmt(last.weight)} kg × ${last.reps} Wdh.</div>`:''}
@@ -129,9 +129,9 @@ function statsView(){
 }
 function bind(){
  const ex=$('#exercise');
- if(ex)ex.onchange=()=>{$('#customWrap').hidden=ex.value!=='__custom__';if(ex.value!=='__custom__'){let prev=data.sets.filter(x=>x.exercise===ex.value).sort((a,b)=>b.time-a.time)[0];if(prev){$('#weight').value=prev.weight;$('#reps').value=prev.reps}}};
+ if(ex)ex.onchange=()=>{if(ex.value!=='__custom__'){let prev=data.sets.filter(x=>x.exercise===ex.value).sort((a,b)=>b.time-a.time)[0];if(prev){$('#weight').value=prev.weight;$('#reps').value=prev.reps}}};
  const saveEx=$('#saveExercise');
- if(saveEx)saveEx.onclick=()=>{let n=$('#customExercise').value.trim();if(!n){$('#msg').textContent='Bitte einen Übungsnamen eingeben.';return}if(!data.exercises.some(x=>x.toLowerCase()===n.toLowerCase()))data.exercises.push(n);save();render();$('#exercise').value=n;$('#weight').focus()};
+ if(saveEx)saveEx.onclick=()=>{let n=$('#customExercise').value.trim();if(!n){$('#msg').textContent='Bitte einen Übungsnamen eingeben.';return}let existing=data.exercises.find(x=>x.toLowerCase()===n.toLowerCase());if(!existing)data.exercises.push(n);save();render();$('#exercise').value=existing||n;$('#customExercise').value='';$('#msg').textContent='✓ Übung gespeichert. Du findest sie jetzt in der Übungsauswahl.';$('#weight').focus()};
  const add=$('#addSet');
  if(add)add.onclick=()=>{
   let select=$('#exercise'),name=select.value==='__custom__'?'':select.value,w=Number($('#weight').value),r=Number($('#reps').value);
