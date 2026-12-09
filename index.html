@@ -122,7 +122,7 @@ function statsView(){
  <section class="card" style="margin-top:12px"><h2>Übung analysieren</h2><label>Übung auswählen</label><select id="chartExercise">${names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
  <h3>Gewicht pro Eintrag (kg)</h3><canvas id="weightChart" width="650" height="250"></canvas><div class="note" id="weightNote"></div>
  <h3>Trainingsvolumen pro Tag (kg × Wdh.)</h3><canvas id="volumeChart" width="650" height="250"></canvas><div class="note" id="volumeNote"></div>
- <div id="comparison"></div></section>
+ <div id="comparison"></div><div id="sessionDetails"></div></section>
  <h3>PERSÖNLICHE BESTGEWICHTE</h3>
  ${names.map(n=>{let arr=data.sets.filter(x=>x.exercise===n),max=Math.max(...arr.map(x=>Number(x.weight)));return `<div class="item"><div><b>${esc(n)}</b><div class="sub">${arr.length} Sätze dokumentiert</div></div><span class="pill">${fmt(max)} kg</span></div>`}).join('')||'<div class="empty">Noch keine Daten für Statistiken.</div>'}
  <p class="note">Hinweis: Der Gewichtsverlauf zeigt die einzelnen gespeicherten Sätze. Für aussagekräftige Vergleiche möglichst ähnliche Wiederholungszahlen und Ausführung verwenden.</p>`;
@@ -172,6 +172,16 @@ function drawCharts(){
  let recent=Object.values(sessions).sort((a,b)=>b.time-a.time),box=$('#comparison');
  if(recent.length>=2){let a=recent[0],b=recent[1],diff=a.volume-b.volume,pct=b.volume?diff/b.volume*100:0,cls=diff>0?'delta-up':diff<0?'delta-down':'muted',sign=diff>0?'+':'';box.innerHTML=`<h3>LETZTE TRAININGSTAGE IM VERGLEICH</h3><div class="metric-grid"><div class="metric"><strong>${fmt(a.volume)} kg</strong><small>Letzter Tag · ${new Date(a.time).toLocaleDateString('de-DE')}</small></div><div class="metric"><strong>${fmt(b.volume)} kg</strong><small>Vorheriger Tag · ${new Date(b.time).toLocaleDateString('de-DE')}</small></div></div><p class="${cls}"><b>${sign}${fmt(diff)} kg (${sign}${fmt(pct)} %)</b> Volumen gegenüber dem vorherigen Trainingstag.</p><p class="note">Bestgewicht: ${fmt(a.best)} kg zuletzt, ${fmt(b.best)} kg zuvor.</p>`}
  else box.innerHTML='<h3>TRAININGSVERGLEICH</h3><p class="note">Für einen Vergleich benötigst du mindestens zwei verschiedene Trainingstage mit dieser Übung.</p>';
+ const detail=$('#sessionDetails');
+ if(detail){
+  if(recent.length){
+   detail.innerHTML='<h3>TRAININGSTAGE & EINZELNE SÄTZE</h3>'+recent.map(day=>{
+    const sorted=day.sets.slice().sort((a,b)=>a.time-b.time);
+    const label=new Date(day.time).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+    return `<section class="card" style="margin-top:10px"><div class="section-title"><h2 style="margin:0;text-transform:capitalize">${label}</h2><span class="pill">${day.sets.length} Sätze</span></div><div class="metric-grid" style="margin-top:12px"><div class="metric"><strong>${fmt(day.best)} kg</strong><small>Höchstes Gewicht</small></div><div class="metric"><strong>${fmt(day.volume)} kg</strong><small>Tagesvolumen</small></div></div>${sorted.map((x,i)=>`<div class="item"><div><b>Satz ${i+1}</b><div class="sub">${fmt(x.weight)} kg Gewicht × ${x.reps} Wiederholungen</div></div><span class="pill">${fmt(x.weight*x.reps)} kg</span></div>`).join('')}</section>`;
+   }).join('');
+  }else detail.innerHTML='<h3>TRAININGSTAGE & EINZELNE SÄTZE</h3><p class="note">Noch keine Trainingseinträge für diese Übung.</p>';
+ }
 }
 function clock(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
