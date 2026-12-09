@@ -110,22 +110,38 @@ function historyView(){
 }
 function statsView(){
  const names=[...new Set(data.sets.map(x=>x.exercise))].sort((a,b)=>a.localeCompare(b,'de'));
- const total=data.sets.reduce((s,x)=>s+x.weight*x.reps,0),reps=data.sets.reduce((s,x)=>s+x.reps,0);
- const selected=names[0]||'';
- return `<h2>Deine Leistungsentwicklung</h2>
- <div class="metric-grid">
-  <div class="metric"><strong>${data.sets.length}</strong><small>Sätze insgesamt</small></div>
-  <div class="metric"><strong>${fmt(reps)}</strong><small>Wiederholungen</small></div>
-  <div class="metric"><strong>${fmt(total)} kg</strong><small>Gesamtvolumen</small></div>
-  <div class="metric"><strong>${names.length}</strong><small>Übungen erfasst</small></div>
- </div>
- <section class="card" style="margin-top:12px"><h2>Übung analysieren</h2><label>Übung auswählen</label><select id="chartExercise">${names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
- <h3>Gewicht pro Eintrag (kg)</h3><canvas id="weightChart" width="650" height="250"></canvas><div class="note" id="weightNote"></div>
- <h3>Trainingsvolumen pro Tag (kg × Wdh.)</h3><canvas id="volumeChart" width="650" height="250"></canvas><div class="note" id="volumeNote"></div>
- <div id="comparison"></div><div id="sessionDetails"></div></section>
- <h3>PERSÖNLICHE BESTGEWICHTE</h3>
- ${names.map(n=>{let arr=data.sets.filter(x=>x.exercise===n),max=Math.max(...arr.map(x=>Number(x.weight)));return `<div class="item"><div><b>${esc(n)}</b><div class="sub">${arr.length} Sätze dokumentiert</div></div><span class="pill">${fmt(max)} kg</span></div>`}).join('')||'<div class="empty">Noch keine Daten für Statistiken.</div>'}
- <p class="note">Hinweis: Der Gewichtsverlauf zeigt die einzelnen gespeicherten Sätze. Für aussagekräftige Vergleiche möglichst ähnliche Wiederholungszahlen und Ausführung verwenden.</p>`;
+ return `<h2>Dein Fitness-Dashboard</h2>
+ <section class="card">
+  <h2>Zeitraum auswählen</h2>
+  <label>Auswertung für</label>
+  <select id="statsRange">
+   <option value="7">Letzte 7 Tage</option>
+   <option value="30" selected>Letzte 30 Tage</option>
+   <option value="90">Letzte 90 Tage</option>
+   <option value="all">Gesamte Trainingshistorie</option>
+  </select>
+ </section>
+ <div class="metric-grid" id="dashboardMetrics"></div>
+ <section class="card" style="margin-top:12px">
+  <h2>Trainingsumfang im Verlauf</h2>
+  <h3>Wöchentliches Trainingsvolumen (kg × Wiederholungen)</h3>
+  <canvas id="weeklyChart" width="650" height="250"></canvas>
+  <div class="note" id="weeklyNote"></div>
+  <h3>Trainingstage pro Woche</h3>
+  <canvas id="frequencyChart" width="650" height="220"></canvas>
+  <div class="note" id="frequencyNote"></div>
+ </section>
+ <section class="card">
+  <h2>Kraftentwicklung pro Übung</h2>
+  <label>Übung auswählen</label>
+  <select id="chartExercise">${names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('') || '<option value="">Noch keine Übungen</option>'}</select>
+  <h3>Gewicht pro Eintrag (kg)</h3><canvas id="weightChart" width="650" height="250"></canvas><div class="note" id="weightNote"></div>
+  <h3>Trainingsvolumen pro Tag (kg × Wdh.)</h3><canvas id="volumeChart" width="650" height="250"></canvas><div class="note" id="volumeNote"></div>
+  <div id="comparison"></div><div id="sessionDetails"></div>
+ </section>
+ <h3>PERSÖNLICHE BESTLEISTUNGEN</h3>
+ <div id="personalRecords"></div>
+ <p class="note">Das Volumen wird als Gewicht × Wiederholungen berechnet. Bestleistungen zeigen das höchste gespeicherte Trainingsgewicht je Übung. Für faire Vergleiche möglichst ähnliche Wiederholungszahlen und Ausführung verwenden.</p>`;
 }
 function bind(){
  const ex=$('#exercise');
@@ -146,6 +162,7 @@ function bind(){
  const exp=$('#exportData');if(exp)exp.onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='iron-tracker-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
  const imp=$('#importButton'),file=$('#importFile');if(imp&&file)imp.onclick=()=>file.click();
  if(file)file.onchange=async()=>{let f=file.files[0];if(!f)return;try{let incoming=JSON.parse(await f.text());if(!Array.isArray(incoming.sets))throw new Error('Ungültiges Backup');if(!confirm('Vorhandene Daten durch dieses Backup ersetzen?'))return;data={sets:incoming.sets,sessions:Array.isArray(incoming.sessions)?incoming.sessions:[],exercises:[...new Set([...DEFAULT_EXERCISES,...(incoming.exercises||[]),...incoming.sets.map(x=>x.exercise).filter(Boolean)])]};save();render();alert('Backup wurde importiert.')}catch(e){alert('Import fehlgeschlagen: Die Datei ist kein gültiges Iron-Tracker-Backup.')}file.value=''};
+ const range=$('#statsRange');if(range){range.onchange=drawDashboard;drawDashboard()}
  const sel=$('#chartExercise');if(sel){sel.onchange=drawCharts;drawCharts()}
 }
 function drawLine(canvasId,arr,valueFn,colorLabel){
@@ -159,9 +176,59 @@ function drawLine(canvasId,arr,valueFn,colorLabel){
  arr.forEach((x,i)=>{let px=pad.l+(arr.length===1?0:i*(W-pad.l-pad.r)/(arr.length-1)),py=pad.t+(max-valueFn(x))*(H-pad.t-pad.b)/span;ctx.fillStyle='#35d6a0';ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill()});
  ctx.fillStyle='#9eafc3';ctx.fillText('älter',pad.l,H-8);ctx.fillText('neuer',W-55,H-8);
 }
+function rangeSets(){
+ const value=$('#statsRange')?.value||'30';
+ if(value==='all')return data.sets.slice();
+ const days=Number(value),cutoff=Date.now()-days*24*60*60*1000;
+ return data.sets.filter(x=>Number(x.time)>=cutoff);
+}
+function weekStart(t){
+ const d=new Date(t);d.setHours(0,0,0,0);
+ const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);
+ return d;
+}
+function drawDashboard(){
+ const arr=rangeSets(),days=new Set(arr.map(x=>dayKey(x.time)));
+ const reps=arr.reduce((s,x)=>s+Number(x.reps||0),0);
+ const volume=arr.reduce((s,x)=>s+Number(x.weight||0)*Number(x.reps||0),0);
+ const prs=data.exercises.filter(n=>{
+  const all=data.sets.filter(x=>x.exercise===n);
+  if(!all.length)return false;
+  const maxAll=Math.max(...all.map(x=>Number(x.weight)||0));
+  const before=all.filter(x=>Number(x.time)<(arr.length?Math.min(...arr.map(y=>Number(y.time))):Date.now()));
+  const oldMax=before.length?Math.max(...before.map(x=>Number(x.weight)||0)):0;
+  return arr.some(x=>x.exercise===n&&Number(x.weight)===maxAll&&maxAll>oldMax);
+ }).length;
+ const metrics=$('#dashboardMetrics');
+ if(metrics)metrics.innerHTML=[
+  [days.size,'Trainingstage'],[arr.length,'Trainingssätze'],[fmt(volume)+' kg','Trainingsvolumen'],[prs,'Neue Bestleistungen']
+ ].map(([v,l])=>`<div class="metric"><strong>${v}</strong><small>${l}</small></div>`).join('');
+ const weeks={};
+ arr.forEach(x=>{
+  const d=weekStart(x.time),key=d.getTime();
+  if(!weeks[key])weeks[key]={time:key,volume:0,days:new Set()};
+  weeks[key].volume+=Number(x.weight)*Number(x.reps);
+  weeks[key].days.add(dayKey(x.time));
+ });
+ const weekly=Object.values(weeks).sort((a,b)=>a.time-b.time);
+ drawLine('weeklyChart',weekly,x=>x.volume);
+ const wn=$('#weeklyNote');
+ if(wn)wn.textContent=weekly.length?`${weekly.length} Wochen erfasst · Gesamtvolumen ${fmt(volume)} kg`:'Noch keine Trainingsdaten im gewählten Zeitraum.';
+ drawLine('frequencyChart',weekly,x=>x.days.size);
+ const fn=$('#frequencyNote');
+ if(fn)fn.textContent=weekly.length?`Durchschnittlich ${fmt(weekly.reduce((s,x)=>s+x.days.size,0)/weekly.length)} Trainingstage pro Woche.`:'Noch keine Trainingstage vorhanden.';
+ const records=$('#personalRecords');
+ if(records){
+  const names=[...new Set(data.sets.map(x=>x.exercise))].sort((a,b)=>a.localeCompare(b,'de'));
+  records.innerHTML=names.map(n=>{
+   const all=data.sets.filter(x=>x.exercise===n),max=Math.max(...all.map(x=>Number(x.weight)||0));
+   return `<div class="item"><div><b>${esc(n)}</b><div class="sub">${all.length} Sätze dokumentiert</div></div><span class="pill">${fmt(max)} kg</span></div>`;
+  }).join('')||'<div class="empty">Noch keine Bestleistungen vorhanden.</div>';
+ }
+}
 function drawCharts(){
  let name=$('#chartExercise')?.value;if(!name)return;
- let arr=data.sets.filter(x=>x.exercise===name).slice().sort((a,b)=>a.time-b.time);
+ let arr=rangeSets().filter(x=>x.exercise===name).slice().sort((a,b)=>a.time-b.time);
  drawLine('weightChart',arr,x=>Number(x.weight));
  $('#weightNote').textContent=arr.length?`${arr.length} Sätze · Bestwert ${fmt(Math.max(...arr.map(x=>x.weight)))} kg · zuletzt ${fmt(arr[arr.length-1].weight)} kg`:'Noch keine Einträge für diese Übung.';
  let days={};arr.forEach(x=>{let k=dayKey(x.time);if(!days[k])days[k]={time:x.time,volume:0};days[k].volume+=Number(x.weight)*Number(x.reps)});
